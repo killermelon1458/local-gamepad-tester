@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -e
+
+DIR="$HOME/gamepad-tester"
+PORT="8787"
+URL="http://127.0.0.1:$PORT"
+
+if [ ! -f "$DIR/index.html" ]; then
+  echo "ERROR: $DIR/index.html does not exist."
+  echo "Create the gamepad tester first."
+  read -rp "Press Enter to close..."
+  exit 1
+fi
+
+cd "$DIR"
+
+# Start local server in the background.
+python3 -m http.server "$PORT" --bind 127.0.0.1 &
+SERVER_PID="$!"
+
+cleanup() {
+  echo
+  echo "Stopping gamepad tester server..."
+  kill "$SERVER_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+sleep 1
+
+# Prefer Brave, fall back to default browser.
+if command -v brave-browser >/dev/null 2>&1; then
+  brave-browser --new-window "$URL" >/dev/null 2>&1 &
+elif command -v brave >/dev/null 2>&1; then
+  brave --new-window "$URL" >/dev/null 2>&1 &
+else
+  xdg-open "$URL" >/dev/null 2>&1 &
+fi
+
+echo "Gamepad tester server running at:"
+echo "$URL"
+echo
+echo "Close this terminal or press Ctrl+C to stop the server."
+echo
+
+wait "$SERVER_PID"

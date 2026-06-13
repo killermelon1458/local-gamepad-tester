@@ -1,0 +1,250 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Local Gamepad Tester</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #101010;
+      color: #eeeeee;
+      padding: 20px;
+    }
+
+    .pad {
+      border: 1px solid #555;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+      background: #181818;
+    }
+
+    .sticks {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .stickBox {
+      width: 180px;
+      height: 180px;
+      border: 2px solid #777;
+      border-radius: 12px;
+      position: relative;
+      background:
+        linear-gradient(to right, transparent 49%, #555 49%, #555 51%, transparent 51%),
+        linear-gradient(to bottom, transparent 49%, #555 49%, #555 51%, transparent 51%),
+        #222;
+      margin-bottom: 8px;
+    }
+
+    .dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #00ff66;
+      position: absolute;
+      left: 80px;
+      top: 80px;
+      box-shadow: 0 0 10px #00ff66;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .cell {
+      position: relative;
+      overflow: hidden;
+      min-height: 48px;
+      border: 1px solid #555;
+      border-radius: 8px;
+      background: #303030;
+    }
+
+    .fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 0%;
+      background: #00aa44;
+      opacity: 0.85;
+    }
+
+    .axisFill {
+      background: #0077cc;
+    }
+
+    .centerLine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: rgba(255,255,255,0.35);
+      z-index: 2;
+    }
+
+    .label {
+      position: relative;
+      z-index: 3;
+      padding: 6px 8px;
+      font-weight: 600;
+    }
+
+    .sub {
+      display: block;
+      font-weight: 400;
+      font-size: 0.9em;
+      color: #ddd;
+      margin-top: 2px;
+    }
+
+    .active {
+      border-color: #00ff66;
+      box-shadow: 0 0 6px #00ff66;
+    }
+
+    .small {
+      color: #bbbbbb;
+      font-size: 0.95em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Local Gamepad Tester</h1>
+  <p>Fully local. Plug in a controller and press a button.</p>
+  <div id="out"></div>
+
+<script>
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function label(v) {
+  return Number(v ?? 0).toFixed(3);
+}
+
+function absPct(v) {
+  return Math.round(Math.abs(clamp(v ?? 0, -1, 1)) * 100);
+}
+
+function buttonPct(button) {
+  return Math.round(clamp(button?.value ?? 0, 0, 1) * 100);
+}
+
+function axisStyle(v) {
+  v = clamp(v ?? 0, -1, 1);
+
+  // Axis bars grow right for positive values and left for negative values.
+  if (v >= 0) {
+    return `left:50%; width:${Math.round(v * 50)}%;`;
+  } else {
+    return `left:${50 + Math.round(v * 50)}%; width:${Math.round(Math.abs(v) * 50)}%;`;
+  }
+}
+
+function stickDotStyle(x, y) {
+  const px = 80 + clamp(x ?? 0, -1, 1) * 80;
+  const py = 80 + clamp(y ?? 0, -1, 1) * 80;
+  return `left:${px}px; top:${py}px;`;
+}
+
+function axisCell(i, v) {
+  const active = Math.abs(v) > 0.08 ? "active" : "";
+  return `
+    <div class="cell ${active}">
+      <div class="centerLine"></div>
+      <div class="fill axisFill" style="${axisStyle(v)}"></div>
+      <div class="label">
+        Axis ${i}
+        <span class="sub">${label(v)} | ${absPct(v)}%</span>
+      </div>
+    </div>
+  `;
+}
+
+function buttonCell(i, b) {
+  const pct = buttonPct(b);
+  const active = pct > 0 ? "active" : "";
+  return `
+    <div class="cell ${active}">
+      <div class="fill" style="width:${pct}%"></div>
+      <div class="label">
+        Button ${i}
+        <span class="sub">${b?.pressed ? "ON" : "off"} | ${label(b?.value ?? 0)} | ${pct}%</span>
+      </div>
+    </div>
+  `;
+}
+
+function draw() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const out = document.getElementById("out");
+  out.innerHTML = "";
+
+  let found = false;
+
+  for (const gp of pads) {
+    if (!gp) continue;
+    found = true;
+
+    const ax = gp.axes;
+
+    const lx = ax[0] ?? 0;
+    const ly = ax[1] ?? 0;
+    const rx = ax[2] ?? 0;
+    const ry = ax[3] ?? 0;
+
+    let html = `
+      <div class="pad">
+        <h2>${gp.index}: ${gp.id}</h2>
+        <p class="small">Buttons: ${gp.buttons.length} | Axes: ${gp.axes.length}</p>
+
+        <div class="sticks">
+          <div>
+            <h3>Axes 0/1: Left Stick Candidate</h3>
+            <div class="stickBox"><div class="dot" style="${stickDotStyle(lx, ly)}"></div></div>
+            <div>X: ${label(lx)} | Y: ${label(ly)}</div>
+          </div>
+
+          <div>
+            <h3>Axes 2/3: Right Stick Candidate</h3>
+            <div class="stickBox"><div class="dot" style="${stickDotStyle(rx, ry)}"></div></div>
+            <div>X: ${label(rx)} | Y: ${label(ry)}</div>
+          </div>
+        </div>
+
+        <h3>All Axes</h3>
+        <div class="grid">
+          ${gp.axes.map((v, i) => axisCell(i, v)).join("")}
+        </div>
+
+        <h3>All Buttons</h3>
+        <div class="grid">
+          ${gp.buttons.map((b, i) => buttonCell(i, b)).join("")}
+        </div>
+      </div>
+    `;
+
+    out.insertAdjacentHTML("beforeend", html);
+  }
+
+  if (!found) {
+    out.innerHTML = "<p>No gamepad detected yet. Plug one in and press a button.</p>";
+  }
+
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener("gamepadconnected", draw);
+window.addEventListener("gamepaddisconnected", draw);
+draw();
+</script>
+</body>
+</html>
